@@ -21,6 +21,8 @@ python -m pip install requests
 
 Combined CLI that can pull from Jira and/or sort an existing JSON export to CSV.
 
+If `--output-csv` is omitted, it writes a timestamped filename like `sortedIssues_YYYYMMDD_HHMMSS.csv`.
+
 Offline (sort only):
 
 ```powershell

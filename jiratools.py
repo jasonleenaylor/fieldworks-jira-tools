@@ -174,7 +174,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser.add_argument(
         "--output-csv",
-        help="Write sorted CSV to this path (default: sortedIssues.csv).",
+        help="Write sorted CSV to this path (default: sortedIssues_<timestamp>.csv).",
     )
 
     args = parser.parse_args(argv)
@@ -187,16 +187,13 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # Provide defaults not covered by env
     if not args.output_csv:
-        args.output_csv = "sortedIssues.csv"
+        args.output_csv = default_timestamped_name("sortedIssues", ".csv")
 
     try:
         config = build_config(args)
     except ValueError as exc:
         print(f"Error: {exc}")
         return 2
-
-    # Use --url as the base for issue links (optional in sort-only mode).
-    issue_link_base = config.url
 
     # Save env (if requested) after defaults are applied
     if args.save_env_file:
@@ -244,9 +241,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     # Sort + export
     sorted_issues = sorted(
         issues,
-        key=lambda issue: sortIssues.get_issue_priority_sort_key(issue, issue_link_base),
+        key=lambda issue: sortIssues.get_issue_priority_sort_key(issue, config.url),
     )
-    sortIssues.export_to_csv(sorted_issues, args.output_csv, issue_link_base)
+    sortIssues.export_to_csv(sorted_issues, args.output_csv, config.url)
     print(f"Exported {len(sorted_issues)} sorted issues to {args.output_csv}")
 
     return 0
