@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+*.pyo
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment files (credentials / args)
+.env
+.env.*
+*.env
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+
+# Jira tools artifacts (query results + sorted exports)
+*.csv
+*_fixversions_*.json
+20??-??-??.json
