@@ -1,15 +1,69 @@
 #!/usr/bin/env python3
-"""
+"""pullIssues.py
+
 Script to pull all open issues from a specific Jira project with multiple Fix Versions.
+
+This file is both:
+- A CLI script (see `main()`)
+- A small library used by `jiratools.py`
 """
 
+from __future__ import annotations
+
 import requests
-from requests.auth import HTTPBasicAuth
 import json
 import argparse
 import sys
 import csv
 from datetime import datetime
+
+
+def json_dumps_pretty(data) -> str:
+    return json.dumps(data, indent=2)
+
+
+def build_jql(project_key: str, fix_versions: list[str]) -> str:
+    """Build the JQL query used for pulling open issues for given fix versions."""
+    if len(fix_versions) == 1:
+        version_clause = f'fixVersion = "{fix_versions[0]}"'
+    else:
+        version_clause = 'fixVersion IN (' + ', '.join([f'"{v}"' for v in fix_versions]) + ')'
+
+    return (
+        f'project = "{project_key}" AND {version_clause} '
+        'AND status != Closed AND status != Done AND status != Resolved'
+    )
+
+
+def fetch_jira_search(
+    *,
+    base_url: str,
+    api_token: str,
+    project_key: str,
+    fix_versions: list[str],
+    max_results: int = 1000,
+) -> dict:
+    """Fetch Jira search response (full response JSON dict).
+
+    This returns the raw Jira search response structure, including the `issues` array.
+    """
+    jql_query = build_jql(project_key, fix_versions)
+    api_endpoint = f"{base_url.rstrip('/')}/rest/api/2/search"
+
+    params = {
+        "jql": jql_query,
+        "maxResults": max_results,
+        "fields": "key,summary,status,assignee,priority,issuetype,created,updated,fixVersions,labels,customfield_11621,customfield_11620,customfield_11121",
+    }
+
+    headers = {
+        "Accept": "application/json",
+        "Authorization": f"Bearer {api_token}",
+    }
+
+    response = requests.get(api_endpoint, params=params, headers=headers)
+    response.raise_for_status()
+    return response.json()
 
 def get_jira_issues(base_url, username, api_token, project_key, fix_versions, output_format="console"):
     """
@@ -26,42 +80,19 @@ def get_jira_issues(base_url, username, api_token, project_key, fix_versions, ou
     Returns:
         list: The list of issues matching the criteria
     """
-    # Construct the JQL query with multiple fixVersions if needed
-    if len(fix_versions) == 1:
-        version_clause = f'fixVersion = "{fix_versions[0]}"'
-    else:
-        version_clause = 'fixVersion IN (' + ', '.join([f'"{v}"' for v in fix_versions]) + ')'
+    # Keep username for backward-compatible CLI, though auth is done via Bearer token.
+    _ = username
     
-    jql_query = f'project = "{project_key}" AND {version_clause} AND status != Closed AND status != Done AND status != Resolved'
-    
-    # API endpoint for search
-    api_endpoint = f"{base_url}/rest/api/2/search"
-    
-    # Parameters for the request - including labels and custom fields for sorting script
-    params = {
-        "jql": jql_query,
-        "maxResults": 1000,  # Adjust as needed
-        "fields": "key,summary,status,assignee,priority,issuetype,created,updated,fixVersions,labels,customfield_11621,customfield_11620,customfield_11121"
-    }
-    
-    headers = {
-        "Accept": "application/json",
-        "Authorization": f"Bearer {api_token}" 
-    }
-    
+    jql_query = build_jql(project_key, fix_versions)
+
     try:
-        # Make the request
-        response = requests.get(
-            api_endpoint,
-            params=params,
-            headers=headers,
+        data = fetch_jira_search(
+            base_url=base_url.rstrip('/'),
+            api_token=api_token,
+            project_key=project_key,
+            fix_versions=fix_versions,
+            max_results=1000,
         )
-        
-        # Check if the request was successful
-        response.raise_for_status()
-        
-        # Parse the response
-        data = response.json()
         issues = data.get("issues", [])
         
         # Process issues based on output format
@@ -76,9 +107,10 @@ def get_jira_issues(base_url, username, api_token, project_key, fix_versions, ou
     
     except requests.exceptions.HTTPError as http_err:
         print(f"HTTP error occurred: {http_err}")
-        if response.status_code == 401:
+        status_code = getattr(getattr(http_err, "response", None), "status_code", None)
+        if status_code == 401:
             print("Authentication failed. Check your username and API token.")
-        elif response.status_code == 400:
+        elif status_code == 400:
             print(f"Bad request. JQL query may be invalid: {jql_query}")
         sys.exit(1)
     except requests.exceptions.ConnectionError:

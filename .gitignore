@@ -23,5 +23,6 @@ Thumbs.db
 
 # Jira tools artifacts (query results + sorted exports)
 *.csv
+*.json
 *_fixversions_*.json
 20??-??-??.json
